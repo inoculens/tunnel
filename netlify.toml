@@ -32,18 +32,25 @@
 # DOMAINS on this Netlify site (Site settings → Domains, DNS-only in Cloudflare):
 #   App:         tunnel.inoculens.com -> inoculens-tunnel.netlify.app (DNS only)
 #   Short links: s.inoculens.com      -> inoculens-tunnel.netlify.app (DNS only)
-#   DO NOT proxy s/tunnel through Cloudflare (orange cloud OFF) — they serve
+#                short-link.inoculens.com -> inoculens-tunnel.netlify.app (DNS only)
+#   Both short-link hosts are free system domains any user can pick. Each is
+#   its own slug namespace (s.inoculens.com/promo and
+#   short-link.inoculens.com/promo are different links, first come first
+#   served per host). Extra system hosts: SYSTEM_SHORT_HOSTS_EXTRA (default
+#   "short-link.inoculens.com"; "-" = primary only).
+#   DO NOT proxy s/short-link/tunnel through Cloudflare (orange cloud OFF) — they serve
 #   Netlify directly. customers.* + proxy-fallback are proxied (SaaS Worker
 #   origin).
 #   Custom domains (ANY DNS provider, plain records): routing record (CNAME /
 #   ALIAS / ANAME / flattened CNAME) <custom> -> customers.inoculens.com +
 #   TXT verification.<custom>. Backend verifies over public DNS and
 #   auto-creates a SaaS custom hostname (HTTP validation) after payment —
-#   identically for every domain. System/infra names (s., tunnel.,
+#   identically for every domain. System/infra names (s., short-link., tunnel.,
 #   customers., proxy-fallback, inoculens.com, www.inoculens.com) are reserved
 #   and can never be claimed; bare public suffixes are rejected outright.
 #   Routing is handled by netlify/edge-functions/short-domain.js:
 #     s.inoculens.com/                 → 301 to https://tunnel.inoculens.com/
+#     short-link.inoculens.com/        → 301 to https://tunnel.inoculens.com/
 #     <custom>/                        → resolve function (paid domain apexTarget,
 #                                        else 302 to the app landing page)
 #     s.<any>/<code>, <custom>/<code>  → resolve function (redirect + clicks)

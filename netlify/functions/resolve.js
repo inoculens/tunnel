@@ -25,7 +25,7 @@
  * Query-param fallback (?c=, ?h=) is permanent for SaaS Worker proxies,
  * direct function hits, and deploy-skew safety.
  */
-import { store, newClickId, truncateIp, clickClientIp, isIpLiteral, systemShortHost, coverageValid, cleanDomain, linkKey, clicksPrefix, freshGet, getWithRetry, shouldStoreClickDetail, writeCountShard, buildAppTargets, shouldServeInterstitial, fallbackCanonicalFor, apexForWww, checkRate, isStrongConsistencyError, domainDisplayLabel, domainStoneHosts } from "./lib/util.js";
+import { store, newClickId, truncateIp, clickClientIp, isIpLiteral, isSystemShortHost, coverageValid, cleanDomain, linkKey, clicksPrefix, freshGet, getWithRetry, shouldStoreClickDetail, writeCountShard, buildAppTargets, shouldServeInterstitial, fallbackCanonicalFor, apexForWww, checkRate, isStrongConsistencyError, domainDisplayLabel, domainStoneHosts } from "./lib/util.js";
 
 const HOME = process.env.HOME_URL || "https://tunnel.inoculens.com/";
 
@@ -89,7 +89,7 @@ async function stoneOwnerFor(s, stoneHost, sessionId) {
 // system host display as visited. Display-only: fails open to the serving host.
 async function notFoundDisplayHost(s, host) {
   const h = String(host || "").toLowerCase();
-  if (!h || h === systemShortHost()) return h;
+  if (!h || isSystemShortHost(h)) return h;
   let doc = null;
   try {
     doc = await freshGet(s, `domain/${h}`, { type: "json" });
@@ -232,8 +232,8 @@ export async function handler(event) {
   // hijack it into root handling (root rewrites never carry a code).
   const hasCodeSignal = (lowered["x-tunnel-code"] || qs.c || "").trim();
   if ((rootFlag === "1" || rootFlag === "true") && !hasCodeSignal) {
-    if (host === systemShortHost()) {
-      // System short host keeps its long-standing permanent redirect.
+    if (isSystemShortHost(host)) {
+      // System short hosts keep its long-standing permanent redirect.
       return { statusCode: 301, headers: { Location: HOME, "Cache-Control": "no-store" } };
     }
     try {
@@ -348,7 +348,7 @@ export async function handler(event) {
       return set.has(String(h1 || "").toLowerCase()) && set.has(String(c1 || "").toLowerCase());
     } catch { return false; }
   };
-  if ((!link || !/^https?:\/\//.test(link.original || "")) && host !== systemShortHost()) {
+  if ((!link || !/^https?:\/\//.test(link.original || "")) && !isSystemShortHost(host)) {
     try {
       const candidates = [];
       try {
@@ -406,7 +406,7 @@ export async function handler(event) {
     if (!coverageValid(fallbackOwner)) {
       return { statusCode: 302, headers: { Location: await notFoundLocation(), "Cache-Control": "no-store" } };
     }
-  } else if (link.domain && link.domain !== systemShortHost()) {
+  } else if (link.domain && !isSystemShortHost(link.domain)) {
     let doc = await strongGet(s, `domain/${link.domain}`, { type: "json" }).catch(() => null);
     // Stone-host link: the setup moved between recommended and fallback
     // (exit / convert / claim restore), so its doc now lives on the
@@ -420,7 +420,7 @@ export async function handler(event) {
     if (!coverageValid(doc)) {
       return { statusCode: 302, headers: { Location: await notFoundLocation(), "Cache-Control": "no-store" } };
     }
-  } else if (!link.domain && host !== systemShortHost()) {
+  } else if (!link.domain && !isSystemShortHost(host)) {
     // Legacy rows without a domain field are gated on the serving host.
     const doc = await strongGet(s, `domain/${host}`, { type: "json" }).catch(() => null);
     if (!doc || !coverageValid(doc)) {

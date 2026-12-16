@@ -495,8 +495,7 @@ export function clickClientIp(event, servingHost) {
   for (const [k, v] of Object.entries(h)) lowered[String(k).toLowerCase()] = v;
   const pick = (v) => String(v || "").split(",")[0].trim();
   const validOrEmpty = (v) => (v && isIpLiteral(v) && !isNonRoutableIp(v) ? v : "");
-  const sys = systemShortHost();
-  const isCustom = !!cleanDomain(servingHost) && cleanDomain(servingHost) !== sys;
+  const isCustom = !!cleanDomain(servingHost) && !isSystemShortHost(cleanDomain(servingHost));
   // Custom hosts are always SaaS-proxied. Proven in production (2026-09):
   // CF-Connecting-IP does NOT arrive (stripped or rewritten to egress in
   // transit) while the edge stamp IS Cloudflare egress here — so neither may
@@ -714,8 +713,33 @@ export function routingTarget() {
 }
 
 export function systemShortHost() {
-  // System short-link host (DNS-only to Netlify, direct, no SaaS).
+  // Primary (default) system short-link host (DNS-only to Netlify, direct,
+  // no SaaS). Fallback for mints that name no domain.
   return (process.env.SITE_URL || "s.inoculens.com").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+}
+
+// Every free system short-link host, primary first. Each is its own slug
+// namespace (link/<host>/<code>), so s.inoculens.com/promo and
+// short-link.inoculens.com/promo coexist for different users, first come
+// first served per host. All are DNS-only to Netlify (direct, no SaaS),
+// reserved from custom-domain claims, and never gated on payment.
+// Override the extra hosts with SYSTEM_SHORT_HOSTS_EXTRA (comma-separated;
+// set it to "-" to run with the primary host only).
+export function systemShortHosts() {
+  const norm = (v) => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const raw = process.env.SYSTEM_SHORT_HOSTS_EXTRA;
+  const extra = raw == null || raw === "" ? ["short-link.inoculens.com"] : raw === "-" ? [] : raw.split(",");
+  const out = [systemShortHost()];
+  for (const h of extra) {
+    const n = norm(h);
+    if (n && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+export function isSystemShortHost(host) {
+  const h = String(host || "").trim().toLowerCase();
+  return !!h && systemShortHosts().includes(h);
 }
 
 // Uniform fallback pairing: fallback(X) serves short links from the canonical

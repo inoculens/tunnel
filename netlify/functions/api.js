@@ -22,6 +22,8 @@ import {
   verifyDns,
   routingTarget,
   systemShortHost,
+  systemShortHosts,
+  isSystemShortHost,
   dcvDelegationTargetFor,
   dcvDelegationSuffix,
   isApexDomain,
@@ -77,8 +79,8 @@ import {
 import nodemailer from "nodemailer";
 
 // Ensure a Cloudflare SaaS custom hostname exists once the domain is
-// verified + paid — identically for every custom domain. Only s./tunnel.
-// are the app itself (reserved in addCustomDomain, can never be claimed).
+// verified + paid — identically for every custom domain. Only s./short-link./
+// tunnel. are the app itself (reserved in addCustomDomain, can never be claimed).
 // Best effort: DNS ownership remains the source of truth; SaaS failures are
 // logged and surfaced via cf fields, never block payment.
 
@@ -836,7 +838,7 @@ const actions = {
           return -1;
         }
       })(),
-      (async () => (host !== systemShortHost()
+      (async () => (!isSystemShortHost(host)
         ? freshGet(s, `domain/${host}`, { type: "json" })
         : null))(),
       getSession(s, sessionId),
@@ -925,7 +927,7 @@ const actions = {
     // System host is always allowed; everything else must be an active
     // domain owned by this session (Cloudflare SaaS provisions TLS) whose
     // coverage (payment year / promo grant) has not lapsed.
-    if (host !== systemShortHost()) {
+    if (!isSystemShortHost(host)) {
       const doc = domainDoc;
       if (doc && refreshCoverage(doc)) await s.setJSON(`domain/${host}`, doc);
       const usable =
@@ -1550,6 +1552,7 @@ const actions = {
     return ok({
       routingTarget: routingTarget(),
       systemHost: systemShortHost(),
+      systemHosts: systemShortHosts(),
       dcvSuffix: dcvDelegationSuffix(),
       cloudflareConfigured: !!cfConfig(),
       autoSsl: process.env.AUTO_SSL !== "0",
@@ -1659,12 +1662,12 @@ const actions = {
       displayName = rawHost;
       isApexFlow = true;
     }
-    // Only tunnel. (app) and s. (short links) are system hosts, plus the SaaS
-    // infrastructure names. Everything else is a customer domain — including
+    // Only tunnel. (app) and the free system short hosts (s., short-link.)
+    // are system hosts, plus the SaaS infrastructure names. Everything else is a customer domain — including
     // other *.inoculens.com names, which route and validate exactly like
     // external domains (CNAME/ALIAS/ANAME/flattened to the SaaS target).
     // Apex and www are independent primaries: each needs its own doc/payment.
-    const reserved = new Set([systemShortHost(), routingTarget(), "tunnel.inoculens.com", "customers.inoculens.com", "proxy-fallback.inoculens.com", "inoculens.com", "www.inoculens.com"]);
+    const reserved = new Set([...systemShortHosts(), routingTarget(), "tunnel.inoculens.com", "customers.inoculens.com", "proxy-fallback.inoculens.com", "inoculens.com", "www.inoculens.com"]);
     if (reserved.has(host) || (apexSource && reserved.has(apexSource)) || reserved.has(displayName)) return fail(400, "invalid-argument", "This domain is reserved for INOCULENS infrastructure.");
     // Bare public suffixes (co.uk, com, …) are not registrable and can never
     // verify — reject instead of creating an uncompletable setup.
@@ -2047,7 +2050,7 @@ const actions = {
     // Defense in depth: the restored host is re-validated like a fresh
     // registration (registrable, unreserved, not a public suffix), even
     // though it paired successfully on entry.
-    const reservedExit = new Set([systemShortHost(), routingTarget(), "tunnel.inoculens.com", "customers.inoculens.com", "proxy-fallback.inoculens.com", "inoculens.com", "www.inoculens.com"]);
+    const reservedExit = new Set([...systemShortHosts(), routingTarget(), "tunnel.inoculens.com", "customers.inoculens.com", "proxy-fallback.inoculens.com", "inoculens.com", "www.inoculens.com"]);
     if (!apex || !cleanDomain(apex) || reservedExit.has(apex.toLowerCase()) || (await isPublicSuffix(apex).catch(() => false))) {
       return fail(400, "invalid-argument", "That address can no longer be restored — delete the domain and re-add it instead.");
     }

@@ -155,7 +155,26 @@
       // Public SaaS config (CNAME target etc.) — backend-driven so a future
       // Cloudflare account move never needs a frontend redeploy for DNS text.
       // Defaults match the INOCULENS account; backend wins when reachable.
-      let publicConfig = { routingTarget: 'customers.inoculens.com', systemHost: 's.inoculens.com' };
+      const DEFAULT_SYSTEM_HOSTS = ['s.inoculens.com', 'short-link.inoculens.com'];
+      let publicConfig = { routingTarget: 'customers.inoculens.com', systemHost: 's.inoculens.com', systemHosts: DEFAULT_SYSTEM_HOSTS.slice() };
+      // Free system short hosts, primary first. Each is its own slug
+      // namespace (s.inoculens.com/promo and short-link.inoculens.com/promo
+      // are different links). Backend list wins; defaults until it lands.
+      function systemHosts() {
+        const src = (publicConfig && Array.isArray(publicConfig.systemHosts) && publicConfig.systemHosts.length)
+          ? publicConfig.systemHosts
+          : DEFAULT_SYSTEM_HOSTS;
+        const out = [];
+        src.forEach((h) => {
+          const v = String(h || '').trim().toLowerCase();
+          if (v && !out.includes(v)) out.push(v);
+        });
+        return out.length ? out : DEFAULT_SYSTEM_HOSTS.slice();
+      }
+      function isSystemHost(h) {
+        const v = String(h || '').trim().toLowerCase().replace(/\/$/, '');
+        return !!v && systemHosts().includes(v);
+      }
       (async () => {
         try {
           const res = await apiCall('getPublicConfig', {});
@@ -1003,7 +1022,7 @@
         if (!canon) return;
         if (!window._domainsSettled) return;
         try {
-          const known = new Set(['s.inoculens.com']);
+          const known = new Set(systemHosts());
           (userCustomDomains || []).forEach((d) => {
             if (d && d.domain) known.add(String(d.domain).toLowerCase());
           });
@@ -1094,11 +1113,15 @@
           }
         } catch (e) {}
 
-        const systemOpt = document.createElement('div');
-        systemOpt.className = `domain-option ${selectedDomain === 's.inoculens.com/' ? 'selected' : ''}`;
-        systemOpt.innerHTML = `<div class="domain-actions-group"><span class="domain-status status-active" style="flex: 1; text-align: center;">System</span></div> <span style="flex: 1; white-space: nowrap;">s.inoculens.com/</span>`;
-        systemOpt.onclick = () => selectDomain('s.inoculens.com/');
-        dropdown.insertBefore(systemOpt, document.getElementById('dropdownAddNew'));
+        // One free row per system short host (separate slug namespaces).
+        systemHosts().forEach((sysHost) => {
+          const sysVal = sysHost + '/';
+          const systemOpt = document.createElement('div');
+          systemOpt.className = `domain-option ${selectedDomain === sysVal ? 'selected' : ''}`;
+          systemOpt.innerHTML = `<div class="domain-actions-group"><span class="domain-status status-active" style="flex: 1; text-align: center;">System</span></div> <span style="flex: 1; white-space: nowrap;">${escapeHTML(sysVal)}</span>`;
+          systemOpt.onclick = () => selectDomain(sysVal);
+          dropdown.insertBefore(systemOpt, document.getElementById('dropdownAddNew'));
+        });
 
 
         // Populate history filter dropdown
@@ -1111,7 +1134,7 @@
 
         // Add active domains from user domains to history filter dropdown
         const historyDomains = new Set();
-        historyDomains.add('s.inoculens.com/');
+        systemHosts().forEach((h) => historyDomains.add(h + '/'));
         
         // Separate active domains from pending domains for the creation dropdown
         const activeDomains = [];
@@ -1941,7 +1964,7 @@
             + `<div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px;">Value:</div>${copyRow('claimTxtValue', txt)}`
             + verifyRow('claimVerifyTxtBtn', 'claimTxtStatus', 'txt', 'Verify TXT')
             + `</div></div>`
-            + `<div style="font-size: 0.8rem; color: var(--text-muted); text-align: center;">Old owner keeps full rights until you verify. <strong>s.inoculens.com</strong> links never move.</div>`
+            + `<div style="font-size: 0.8rem; color: var(--text-muted); text-align: center;">Old owner keeps full rights until you verify. <strong>System-domain</strong> links (s.inoculens.com, short-link.inoculens.com) never move.</div>`
             + `<div style="text-align: center; margin-top: 8px;"><button type="button" onclick="abandonPendingClaim()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abandonPendingClaim();}" style="background:transparent;border:none;color:var(--text-muted);font-size:0.75rem;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:2px;" title="Drop this takeover claim">Abandon this claim</button></div>`,
           showCancel: true,
           confirmText: "Verify Claim",
@@ -5703,11 +5726,10 @@
               try {
                 const cacheEmpty = !apexDisplayCache || Object.keys(apexDisplayCache).length === 0;
                 if (cacheEmpty) {
-                  const sysH = (publicConfig && publicConfig.systemHost ? String(publicConfig.systemHost) : 's.inoculens.com').toLowerCase();
                   holdForDisplay = cached.some((l) => {
                     try {
                       const h = hostOf(l && l.short);
-                      return !!h && h !== sysH;
+                      return !!h && !isSystemHost(h);
                     } catch (e) { return false; }
                   });
                 }
@@ -7346,11 +7368,10 @@
       // per pair:  custom.domain.com/userSlug : originalHost/originalPath
       // (schemes stripped on both sides).
       function customExportLinks() {
-        const sys = (publicConfig && publicConfig.systemHost ? String(publicConfig.systemHost) : 's.inoculens.com').toLowerCase();
         return (Array.isArray(currentLinks) ? currentLinks : []).filter((l) => {
           if (!l || !l.code) return false;
           const d = String(itemDomain(l) || '').toLowerCase();
-          return d && d !== sys;
+          return d && !isSystemHost(d);
         });
       }
 
@@ -7374,7 +7395,7 @@
         if (items.length === 0) {
           showCustomModal({
             title: "Nothing to export",
-            message: "Only <strong>custom-domain</strong> links can be exported (your domain moves with you — <strong>s.inoculens.com</strong> links do not). Shorten a link on a custom domain first.",
+            message: "Only <strong>custom-domain</strong> links can be exported (your domain moves with you — <strong>system-domain</strong> links on s.inoculens.com / short-link.inoculens.com do not). Shorten a link on a custom domain first.",
             showCancel: false
           });
           return;

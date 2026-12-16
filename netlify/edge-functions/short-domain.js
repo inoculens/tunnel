@@ -5,6 +5,9 @@
  *   tunnel.inoculens.com          → app (pass through, never rewritten)
  *   s.inoculens.com/              → 301 to https://tunnel.inoculens.com/
  *   s.inoculens.com/<code>        → rewrite to resolve (click log + app-open handoff or instant 302)
+ *   short-link.inoculens.com/...  → same as s.* (second free system host; its
+ *                                   own slug namespace, root 301 decided in
+ *                                   resolve.js via isSystemShortHost)
  *   <custom-domain>/              → rewrite to resolve (apex target when the
  *                                   paid-and-ready domain configured one,
  *                                   app landing page otherwise)
@@ -27,8 +30,8 @@
  *
  * This edge function is the sole "/" handler for short domains.
  */
-// Only tunnel. is the app; s. is the default short host (handled implicitly
-// below, never rewritten here). Every other hostname — including other
+// Only tunnel. is the app; s. and short-link. are the free system short hosts
+// (handled implicitly below, never special-cased here). Every other hostname — including other
 // *.inoculens.com names — is a customer short-link host.
 const APP_HOSTS = new Set(["tunnel.inoculens.com"]);
 
